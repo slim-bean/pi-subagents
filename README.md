@@ -26,7 +26,7 @@ directory. This is not a sandbox; see [Limits of the design](#limits-of-the-desi
 pi install git:github.com/slim-bean/pi-subagents
 ```
 
-To pin this release, use `git:github.com/slim-bean/pi-subagents@v0.3.1`. Pinned
+To pin this release, use `git:github.com/slim-bean/pi-subagents@v0.3.2`. Pinned
 refs do not move; select a new tag explicitly to upgrade. Run `/reload` in
 already-running sessions. To try it for one run without installing:
 
@@ -40,7 +40,7 @@ one installation source; remove a local-checkout entry before switching to the
 Git install, rather than loading both copies.
 
 Requires Node 22.19+ and macOS or Linux. There are no runtime dependencies and
-no build step. Developed and tested against pi 1.6.0.
+no build step. Developed and tested against pi 1.6.1.
 
 For development, clone the repository, run `npm install`, and register the
 checkout with `pi install .`.

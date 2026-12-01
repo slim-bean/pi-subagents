@@ -15,6 +15,10 @@ import type { SubagentRecord } from "../src/types.ts";
 import type { FakeRequest, FakeTurn } from "./helpers/fake-provider.ts";
 import { createHarness, projectRoot } from "./helpers/harness.ts";
 
+// Larger than pi's 64 KiB session read buffer and a normal pipe chunk; includes
+// multi-byte UTF-8 and U+2028, which is text within JSON, not a JSONL delimiter.
+const LARGE_TASK = `LARGE-UTF8:${"résumé🌌\u2028".repeat(9000)}:END-LARGE`;
+
 function contentText(content: unknown): string {
 	if (typeof content === "string") return content;
 	if (!Array.isArray(content)) return "";
@@ -30,6 +34,12 @@ function script(request: FakeRequest): FakeTurn {
 	const last = request.last;
 	if (request.system.includes("You are subagent")) {
 		const userText = request.messages.filter((m) => m.role === "user").map((m) => contentText(m.content)).join("\n");
+		if (request.lastUser.includes("LARGE-REOPEN")) {
+			return { text: `REPORT: exact large task remembered: ${userText.includes(LARGE_TASK)}` };
+		}
+		if (request.lastUser.includes("LARGE-UTF8:")) {
+			return { text: `REPORT: exact large task received: ${userText.includes(LARGE_TASK)}` };
+		}
 		// LOOP never stops by itself; PATIENT works until it is told the budget is nearly used.
 		if (userText.includes("LOOP")) return { toolCalls: [{ name: "bash", arguments: { command: "echo looping" } }] };
 		if (userText.includes("PATIENT")) {
@@ -275,6 +285,20 @@ try {
 	events = await pi.promptAndSettle('CALL subagent_run {"id":"s1","task":"Follow-up: after the visit"}');
 	assert.match(lastToolText(events, "subagent_run"), /REPORT: beta \(remembers alpha: true\)/);
 	step("subagent restarts on its session after being entered");
+
+	// ---- long UTF-8 RPC input and persisted session reload -----------------------
+	events = await pi.promptAndSettle(`CALL subagent_run ${JSON.stringify({ id: "s1", task: LARGE_TASK })}`);
+	assert.match(lastToolText(events, "subagent_run"), /REPORT: exact large task received: true/);
+	const largeEntries = sessionEntries(s1.sessionFile);
+	assert.ok(largeEntries.some((e) => e.message?.role === "user" && contentText(e.message.content).includes(LARGE_TASK)));
+	// Entering releases the cached child before the foreground reads its file;
+	// returning then re-engaging starts a fresh child on the same durable session.
+	await pi.promptAndSettle("/subagents enter s1");
+	assert.equal((await pi.request("get_state")).sessionFile, s1.sessionFile);
+	await pi.promptAndSettle("/subagents return");
+	events = await pi.promptAndSettle('CALL subagent_run {"id":"s1","task":"LARGE-REOPEN: verify earlier task"}');
+	assert.match(lastToolText(events, "subagent_run"), /REPORT: exact large task remembered: true/);
+	step("large UTF-8 task crosses RPC, persists intact and survives a fresh child");
 
 	// ---- research-only guard --------------------------------------------------------
 	events = await pi.promptAndSettle('CALL subagent_run {"task":"WRITE into the project","title":"writer"}');
