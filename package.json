@@ -1,6 +1,6 @@
 {
   "name": "pi-subagents",
-  "version": "0.3.2",
+  "version": "0.3.3",
   "license": "MIT",
   "description": "Persistent research subagents for pi: delegate investigations to child pi sessions that you can re-engage, inspect, and enter.",
   "type": "module",
@@ -51,5 +51,8 @@
   "homepage": "https://github.com/slim-bean/pi-subagents#readme",
   "bugs": {
     "url": "https://github.com/slim-bean/pi-subagents/issues"
+  },
+  "overrides": {
+    "minimatch": "11.0.9"
   }
 }

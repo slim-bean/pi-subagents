@@ -26,7 +26,7 @@ directory. This is not a sandbox; see [Limits of the design](#limits-of-the-desi
 pi install git:github.com/slim-bean/pi-subagents
 ```
 
-To pin this release, use `git:github.com/slim-bean/pi-subagents@v0.3.2`. Pinned
+To pin this release, use `git:github.com/slim-bean/pi-subagents@v0.3.3`. Pinned
 refs do not move; select a new tag explicitly to upgrade. Run `/reload` in
 already-running sessions. To try it for one run without installing:
 
@@ -236,6 +236,10 @@ like your own session files.
   back instead of being requested from you.
 
 ## Development
+
+The development host pins a vulnerable minimatch. The temporary npm override
+selects 11.0.9 (glob compilation, escaping and cache fixes); remove it once the
+host selects a fixed version. This does not change an installed Pi host.
 
 ```bash
 npm run typecheck
