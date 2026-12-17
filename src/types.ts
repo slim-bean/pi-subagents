@@ -128,10 +128,14 @@ export interface Snapshot {
 	costSoFar?: number;
 	lastActivity?: string;
 	activity: string[];
+	/** Bounded tail of the latest assistant text, for the local watch view. */
+	preview?: string;
 	updatedAt: number;
 }
 
 export interface Settings {
+	/** False withdraws the subagent_* tools and refuses new assignments. */
+	enabled: boolean;
 	/** "provider/id" for new subagents; undefined inherits the requester's model. */
 	model?: string;
 	thinking?: string;
@@ -149,6 +153,7 @@ export interface Settings {
 }
 
 export const DEFAULT_SETTINGS: Settings = {
+	enabled: true,
 	maxConcurrent: 4,
 	idleMinutes: 10,
 	limits: { maxTurns: 80, maxMinutes: 45, maxCostUsd: 5 },

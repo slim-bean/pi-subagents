@@ -367,6 +367,20 @@ try {
 	assert.ok(!existsSync(join(registry, "s7.lock")), "locks are released");
 	step("quitting the requester stops its subagents");
 
+	// ---- disabled by host defaults --------------------------------------
+	h.env.PI_SUBAGENTS_SETTINGS = JSON.stringify({ enabled: false });
+	const off = h.spawnPi();
+	const requestsBefore = h.provider.requests.length;
+	const offEvents = await off.promptAndSettle('CALL subagent_run {"task":"Should not run","title":"disabled"}');
+	const offRequest = h.provider.requests[requestsBefore];
+	assert.ok(offRequest && !offRequest.toolNames.includes("subagent_run"), "a disabled installation offers no subagent tools");
+	const blocked = offEvents.filter((e) => e.type === "tool_execution_end" && e.toolName === "subagent_run").pop();
+	if (blocked) assert.match(contentText(blocked.result?.content), /disabled|not found/, "a call that still arrives is refused");
+	assert.ok(!existsSync(join(registry, "s10.json")), "nothing was created while disabled");
+	await off.stop();
+	delete h.env.PI_SUBAGENTS_SETTINGS;
+	step("enabled: false withdraws the tools and starts nothing");
+
 	console.log(`\nall integration checks passed (${h.provider.requests.length} model requests)`);
 } catch (error) {
 	failed = true;

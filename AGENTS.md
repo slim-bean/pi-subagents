@@ -27,6 +27,8 @@ npm run test:fleet -- ~/projects/discussions/general   # after changing startup,
 - **One writer per session file.** Take the lock before starting a child; end
   the child before the foreground opens the file (`Supervisor.release`). Never
   append to a session from the requester's process after seeding it.
+- **Watch is a read-only TUI overlay.** It consumes supervisor snapshots, never
+  opens the subagent session for writing or switches/stops either runtime.
 - **Role comes from the session**, via the identity entry (`role.ts`), not from
   process flags. Subagent sessions get the research instructions and never the
   `subagent_*` tools, in a child process and when a person enters them.
@@ -65,6 +67,13 @@ npm run test:fleet -- ~/projects/discussions/general   # after changing startup,
   mode 0600, and never print its values.
 - The file-tool guard (`guard.ts`) is a safety net, not a security boundary.
   Do not describe subagents as sandboxed or read-only.
+
+- **`enabled: false` only withdraws the requester role's tools and refuses new
+  assignments.** Subagent sessions keep their role, guard and instructions, and
+  nothing running is stopped.
+- **Settings precedence is defaults, `PI_SUBAGENTS_SETTINGS`, global file,
+  project file** (`config.ts`). The variable is a host's defaults, never an
+  override, and is never written.
 
 ## Conventions
 

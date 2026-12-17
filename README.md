@@ -26,7 +26,7 @@ directory. This is not a sandbox; see [Limits of the design](#limits-of-the-desi
 pi install git:github.com/slim-bean/pi-subagents
 ```
 
-To pin this release, use `git:github.com/slim-bean/pi-subagents@v0.3.6`. Pinned
+To pin this release, use `git:github.com/slim-bean/pi-subagents@v0.4.0`. Pinned
 refs do not move; select a new tag explicitly to upgrade. Run `/reload` in
 already-running sessions. To try it for one run without installing:
 
@@ -40,7 +40,7 @@ one installation source; remove a local-checkout entry before switching to the
 Git install, rather than loading both copies.
 
 Requires Node 22.19+ and macOS or Linux. There are no runtime dependencies and
-no build step. Developed and tested against pi 1.6.1.
+no build step. Developed against pi 1.6.1; the test suite also passes on pi 1.8.0.
 
 For development, clone the repository, run `npm install`, and register the
 checkout with `pi install .`.
@@ -66,6 +66,7 @@ structured results there. The model drills into a transcript with
 
 ```
 /subagents                     list this project's subagents
+/subagents watch <id>          watch live activity and output without switching sessions
 /subagents enter <id>          switch into a subagent's session
 /subagents return              switch back to where you entered from
 /subagents logs <id> [lines]   recent activity of its current or last assignment
@@ -79,6 +80,14 @@ structured results there. The model drills into a transcript with
 
 Running subagents appear in a widget above the editor. Esc during a waiting
 `subagent_run` stops that assignment; background assignments keep going.
+
+In the interactive TUI, `/subagents watch s3` opens a read-only overlay even
+while the primary agent is working. It shows recent tool activity and a bounded
+preview of the latest assistant text from this Pi process, not the full
+transcript. Use ↑/↓ or Page Up/Page Down to scroll, End to follow the latest
+output, and Esc to close. Neither agent is paused. `enter` is still a real
+session switch: it requires an idle primary session and stops an active
+subagent before taking ownership of its session.
 
 Background completions are shown in the UI. For model-facing notices,
 `interrupt` (the default) wakes the requester once it is idle, `next` adds a
@@ -101,6 +110,7 @@ edit the files by hand:
 
 ```json
 {
+  "enabled": true,
   "model": "anthropic/claude-haiku-5-5",
   "thinking": "low",
   "maxConcurrent": 4,
@@ -113,6 +123,9 @@ edit the files by hand:
 }
 ```
 
+- `enabled`: `false` withdraws the `subagent_*` tools from the agent and refuses
+  new assignments; `/subagents` still lists and opens existing subagents. It
+  takes effect at the next session start or `/reload`.
 - `model`: default for new subagents. Unset, a subagent uses the requesting
   session's current model and thinking level. `subagent_run` can override it per call.
 - `limits`: per assignment; `0` disables one. Near a limit the subagent is told
@@ -120,6 +133,19 @@ edit the files by hand:
   follow up. `subagent_run` accepts per-call values.
 - `idleMinutes`: how long an idle subagent's process stays warm before it exits.
 - `maxConcurrent`: further assignments queue.
+
+### Host defaults
+
+A launcher that starts pi for you (a container image, a wrapper script) can
+supply defaults without writing either file: set `PI_SUBAGENTS_SETTINGS` to a
+JSON object with the same keys. Precedence is built-in defaults, then
+`PI_SUBAGENTS_SETTINGS`, then the global file, then the project file. Invalid
+values are reported and ignored, as in the files. `/subagents settings` never
+writes to the variable.
+
+```sh
+PI_SUBAGENTS_SETTINGS='{"model":"anthropic/claude-haiku-5-5","thinking":"low","maxConcurrent":2}' pi
+```
 
 ### Models and credentials
 
@@ -263,6 +289,7 @@ src/
   seed.ts        creates a subagent's session file
   launch.ts      how the child pi is started
   tools.ts       subagent_* tools          commands.ts   /subagents
+  watch.ts       read-only live TUI overlay
   prompt.ts      research instructions     report.ts     what the requester sees
   guard.ts       research-only file-tool guard
   auth.ts        collects resolved keys    handoff.ts    one-shot key pipes

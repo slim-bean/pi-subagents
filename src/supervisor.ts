@@ -38,6 +38,7 @@ import {
 export const SUPERVISOR_API = 2;
 
 const ACTIVITY_LINES = 200;
+const WATCH_TEXT_CHARS = 8000;
 const TASK_RECORD_CHARS = 4000;
 /** Fraction of a limit at which the subagent is told to wrap up. */
 const SOFT_LIMIT = 0.8;
@@ -134,6 +135,7 @@ interface Runtime {
 	idleTimer?: NodeJS.Timeout;
 	activity: string[];
 	lastActivity?: string;
+	preview?: string;
 	/** Model/thinking changed since the process started; apply over RPC before the next prompt. */
 	modelDirty: boolean;
 	/** Keys for the next launch. Memory only; cleared once a process has started. */
@@ -329,6 +331,7 @@ export class Supervisor extends EventEmitter {
 		rt.active = active;
 		rt.activity = [];
 		rt.lastActivity = undefined;
+		rt.preview = undefined;
 		this.setState(rt, "queued");
 		active.done = this.execute(rt, active, request);
 		return { record, assignment: rec, done: active.done };
@@ -528,11 +531,22 @@ export class Supervisor extends EventEmitter {
 			case "tool_execution_start":
 				this.note(rt, formatToolCall(String(event.toolName), event.args));
 				break;
+			case "message_update": {
+				// Don't fan out token updates to widgets/tools; watch refreshes at its own rate.
+				if (active && event.message?.role === "assistant" && event.assistantMessageEvent?.type === "text_delta") {
+					const text = textOf(event.message);
+					if (text) rt.preview = text.slice(-WATCH_TEXT_CHARS);
+				}
+				break;
+			}
 			case "message_end": {
 				const message = event.message;
 				if (!active || message?.role !== "assistant") break;
 				const text = textOf(message);
-				if (text) active.lastText = text;
+				if (text) {
+					active.lastText = text;
+					rt.preview = text.slice(-WATCH_TEXT_CHARS);
+				}
 				active.lastStopReason = message.stopReason;
 				active.lastError = message.errorMessage;
 				active.cost += Number(message.usage?.cost?.total ?? 0);
@@ -743,10 +757,13 @@ export class Supervisor extends EventEmitter {
 
 	// ---- views ----------------------------------------------------------
 
-	snapshot(ref: SubagentRef): Snapshot | undefined {
+	snapshot(ref: SubagentRef, options?: { preview: boolean }): Snapshot | undefined {
 		const rt = this.runtimes.get(keyOf(ref));
 		const record = rt?.record ?? this.store.load(ref.cwd, ref.id);
-		return record ? this.toSnapshot(record, rt) : undefined;
+		if (!record) return;
+		const snapshot = this.toSnapshot(record, rt);
+		if (options?.preview) snapshot.preview = rt?.preview;
+		return snapshot;
 	}
 
 	list(cwd: string): Snapshot[] {

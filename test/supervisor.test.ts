@@ -93,6 +93,8 @@ test("runs an assignment and records the result", async () => {
 		assert.equal(saved.assignments[0]!.outcome, "completed");
 		assert.equal(saved.assignments[0]!.collected, false);
 		assert.equal(supervisor.snapshot(ref)!.state, "idle");
+		assert.equal(supervisor.snapshot(ref, { preview: true })!.preview, result.report);
+		assert.equal(supervisor.snapshot(ref)!.preview, undefined, "ordinary snapshots omit the watch preview");
 		// The first claim wins; that caller accounts for the usage.
 		assert.equal(supervisor.claim(ref, 1), true);
 		assert.equal(supervisor.claim(ref, 1), false);

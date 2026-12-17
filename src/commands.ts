@@ -11,6 +11,7 @@ import { editSettings } from "./settings-editor.ts";
 import { normalizeId } from "./store.ts";
 import type { Supervisor } from "./supervisor.ts";
 import { type Identity, NOTICE_TYPE, type NotifyMode, type Settings, type Snapshot, type SubagentRef } from "./types.ts";
+import { watchSubagent } from "./watch.ts";
 
 export interface CommandHost {
 	supervisor(): Supervisor;
@@ -28,11 +29,14 @@ export interface CommandHost {
 /** Wrapper for auth.json key commands; see README "Models and credentials". */
 const KEY_HELPER = fileURLToPath(new URL("../bin/pi-subagent-key", import.meta.url));
 
-const SUBCOMMANDS = ["list", "enter", "return", "logs", "send", "stop", "stopall", "notify", "forget", "settings"] as const;
-const TAKES_ID = new Set(["enter", "logs", "send", "stop", "forget"]);
+const SUBCOMMANDS = ["list", "watch", "enter", "return", "logs", "send", "stop", "stopall", "notify", "forget", "settings"] as const;
+const TAKES_ID = new Set(["watch", "enter", "logs", "send", "stop", "forget"]);
+/** Shown wherever a disabled installation refuses to start work. */
+export const DISABLED = "Subagents are disabled by settings (enabled: false).";
 const NOTIFY_MODES: NotifyMode[] = ["interrupt", "next", "off"];
 
 const USAGE = `/subagents                     list this project's subagents
+/subagents watch <id>          watch live activity and output without switching sessions (Esc closes)
 /subagents enter <id>          switch into a subagent's session (a normal pi session)
 /subagents return              switch back to where you entered from
 /subagents logs <id> [lines]   recent activity of its current or last assignment
@@ -77,7 +81,7 @@ export function registerCommands(pi: ExtensionAPI, host: CommandHost): void {
 		const snapshot = ref && snapshotFor(ctx, ref);
 		if (!ref || !snapshot) return;
 		if (!ctx.isIdle()) {
-			ctx.ui.notify("Wait for the current response to finish (or press Esc) before entering a subagent.", "warning");
+			ctx.ui.notify(`Wait for the current response to finish (or press Esc) before entering a subagent. Use /subagents watch ${ref.id} to look without interrupting.`, "warning");
 			return;
 		}
 		const current = ctx.sessionManager.getSessionFile();
@@ -173,6 +177,10 @@ export function registerCommands(pi: ExtensionAPI, host: CommandHost): void {
 				return;
 			}
 			const settings = host.settings(ctx);
+			if (!settings.enabled) {
+				ctx.ui.notify(DISABLED, "warning");
+				return;
+			}
 			const keys = await forwardedKeys(ctx, settings.forwardAuth);
 			const started = supervisor.start(ref, {
 				keys,
@@ -191,7 +199,7 @@ export function registerCommands(pi: ExtensionAPI, host: CommandHost): void {
 	}
 
 	pi.registerCommand("subagents", {
-		description: "List and control research subagents (enter, return, logs, send, stop)",
+		description: "List, watch, and control research subagents (watch, enter, return, logs, send, stop)",
 		getArgumentCompletions: (prefix: string): AutocompleteItem[] | null => {
 			const parts = prefix.trimStart().split(/\s+/);
 			if (parts.length <= 1) {
@@ -225,6 +233,15 @@ export function registerCommands(pi: ExtensionAPI, host: CommandHost): void {
 					const all = supervisor.list(ctx.cwd);
 					ctx.ui.notify(all.length > 0 ? all.map(describe).join("\n") : "No subagents in this project yet.", "info");
 					return;
+				}
+				case "watch": {
+					const ref = refFor(ctx, first);
+					if (!ref || !snapshotFor(ctx, ref)) return;
+					if (ctx.mode !== "tui") {
+						ctx.ui.notify(`Watch needs the interactive TUI. Use /subagents logs ${ref.id} for a snapshot.`, "info");
+						return;
+					}
+					return watchSubagent(ctx, ref.id, () => supervisor.snapshot(ref, { preview: true }));
 				}
 				case "enter":
 					return enter(ctx, first);
@@ -302,6 +319,7 @@ export function registerCommands(pi: ExtensionAPI, host: CommandHost): void {
 					}
 					const settings = host.settings(ctx);
 					const lines = [
+						...(settings.enabled ? [] : ["subagents are disabled (enabled: false): the agent has no subagent tools and nothing new starts"]),
 						`model: ${settings.model ?? "(the requesting session's model)"}`,
 						`thinking: ${settings.thinking ?? "(default)"}`,
 						`limits per assignment: ${formatLimits(settings.limits) || "none"}`,

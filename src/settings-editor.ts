@@ -30,6 +30,7 @@ type Row =
 	| { kind: "list"; label: string; path: string[] };
 
 const ROWS: Row[] = [
+	{ kind: "toggle", label: "Subagents", path: ["enabled"], on: "enabled", off: "disabled (applies from the next session start or /reload)" },
 	{ kind: "model", label: "Default model", path: ["model"] },
 	{ kind: "choice", label: "Thinking level", path: ["thinking"], choices: THINKING_LEVELS },
 	{ kind: "number", label: "Turn limit per assignment", path: ["limits", "maxTurns"], min: 0, integer: true, unit: "turns", zero: "no limit" },

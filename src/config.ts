@@ -1,12 +1,16 @@
 /**
  * Settings: `<agent dir>/subagents.json`, overridden per project by
  * `<cwd>/.pi/subagents.json` when the project is trusted. All keys optional.
+ * A host that launches pi can supply defaults beneath both files as a JSON
+ * object in the `PI_SUBAGENTS_SETTINGS` environment variable.
  */
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { DEFAULT_SETTINGS, type Settings } from "./types.ts";
 
 export const CONFIG_FILE = "subagents.json";
+/** JSON object of host-provided defaults; both settings files override it. */
+export const ENV_SETTINGS = "PI_SUBAGENTS_SETTINGS";
 export const THINKING_LEVELS = ["off", "minimal", "low", "medium", "high", "xhigh", "max"] as const;
 const NOTIFY_MODES = ["interrupt", "next", "off"] as const;
 
@@ -59,9 +63,10 @@ export function applySettings(raw: unknown, base: Settings, source: string, prob
 			case "startTimeoutSeconds":
 				next.startTimeoutSeconds = number(key, value, 5) ?? next.startTimeoutSeconds;
 				break;
+			case "enabled":
 			case "readOnly":
-				if (typeof value === "boolean") next.readOnly = value;
-				else problems.push(`${source}: "readOnly" must be true or false`);
+				if (typeof value === "boolean") next[key] = value;
+				else problems.push(`${source}: "${key}" must be true or false`);
 				break;
 			case "forwardAuth":
 				if (Array.isArray(value) && value.every((item) => typeof item === "string" && /^[A-Za-z0-9._-]+$/.test(item))) {
@@ -102,9 +107,21 @@ function readJson(file: string, problems: string[]): unknown | undefined {
 }
 
 /** `projectConfigDir` is the project's `.pi` directory, or undefined when the project is not trusted. */
-export function loadSettings(agentDir: string, projectConfigDir: string | undefined): LoadedSettings {
+export function loadSettings(
+	agentDir: string,
+	projectConfigDir: string | undefined,
+	env: NodeJS.ProcessEnv = process.env,
+): LoadedSettings {
 	const problems: string[] = [];
 	let settings = DEFAULT_SETTINGS;
+	const hostDefaults = env[ENV_SETTINGS];
+	if (hostDefaults) {
+		try {
+			settings = applySettings(JSON.parse(hostDefaults), settings, ENV_SETTINGS, problems);
+		} catch (error) {
+			problems.push(`${ENV_SETTINGS}: ${(error as Error).message}`);
+		}
+	}
 	for (const dir of [agentDir, projectConfigDir]) {
 		if (!dir) continue;
 		const file = join(dir, CONFIG_FILE);

@@ -218,6 +218,18 @@ test("settings: project file overrides the global one; missing and broken files 
 		const broken = loadSettings(agent, project);
 		assert.equal(broken.settings.model, "a/global");
 		assert.equal(broken.problems.length, 1);
+
+		// Host defaults sit beneath both files and are validated like them.
+		writeFileSync(join(project, "subagents.json"), JSON.stringify({ thinking: "high" }));
+		const env = { PI_SUBAGENTS_SETTINGS: JSON.stringify({ enabled: false, model: "a/host", thinking: "low", limits: { maxTurns: 7 }, nope: 1 }) };
+		const layered = loadSettings(agent, project, env);
+		assert.equal(layered.settings.enabled, false);
+		assert.equal(layered.settings.model, "a/global", "the global file overrides host defaults");
+		assert.equal(layered.settings.thinking, "high", "the project file overrides host defaults");
+		assert.equal(layered.settings.limits.maxTurns, 7);
+		assert.deepEqual(layered.problems, ['PI_SUBAGENTS_SETTINGS: unknown key "nope"']);
+		assert.equal(loadSettings(agent, undefined, { PI_SUBAGENTS_SETTINGS: "{ nope" }).problems.length, 1);
+		assert.equal(loadSettings(agent, undefined, {}).settings.enabled, true);
 	} finally {
 		rmSync(root, { recursive: true, force: true });
 	}

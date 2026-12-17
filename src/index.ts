@@ -15,7 +15,7 @@
  */
 import { join } from "node:path";
 import { CONFIG_DIR_NAME, type ExtensionAPI, type ExtensionContext, getAgentDir } from "@earendil-works/pi-coding-agent";
-import { registerCommands } from "./commands.ts";
+import { DISABLED, registerCommands } from "./commands.ts";
 import { loadSettings } from "./config.ts";
 import { formatCost, formatDuration, outcomeLabel, snapshotLine } from "./format.ts";
 import { currentSupervisor, getSupervisor } from "./global.ts";
@@ -189,7 +189,10 @@ export default function piSubagents(pi: ExtensionAPI) {
 
 	const startRequester = (context: ExtensionContext) => {
 		const sup = supervisor();
-		sup.configure(settings(context));
+		const effective = settings(context);
+		sup.configure(effective);
+		// Disabled: the model never sees the tools. The tool_call hook below backs this up.
+		if (!effective.enabled) pi.setActiveTools(pi.getActiveTools().filter((name) => !isOwnTool(name)));
 		attach(sup);
 		recoverNotices(context, sup);
 		const report = problems.join("\n");
@@ -271,7 +274,10 @@ export default function piSubagents(pi: ExtensionAPI) {
 	});
 
 	pi.on("tool_call", (event, context) => {
-		if (!identity) return;
+		if (!identity) {
+			if (isOwnTool(event.toolName) && !settings(context).enabled) return { block: true, reason: DISABLED };
+			return;
+		}
 		if (isOwnTool(event.toolName)) return { block: true, reason: "Subagents cannot start or control other subagents." };
 		if (!readOnly) return;
 		const reason = refusal(event.toolName, event.input, context.cwd, identity);
