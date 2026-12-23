@@ -26,7 +26,7 @@ directory. This is not a sandbox; see [Limits of the design](#limits-of-the-desi
 pi install git:github.com/slim-bean/pi-subagents
 ```
 
-To pin this release, use `git:github.com/slim-bean/pi-subagents@v0.4.1`. Pinned
+To pin this release, use `git:github.com/slim-bean/pi-subagents@v0.4.2`. Pinned
 refs do not move; select a new tag explicitly to upgrade. Run `/reload` in
 already-running sessions. To try it for one run without installing:
 
@@ -40,7 +40,9 @@ one installation source; remove a local-checkout entry before switching to the
 Git install, rather than loading both copies.
 
 Requires Node 22.19+ and macOS or Linux. There are no runtime dependencies and
-no build step. Developed against pi 1.6.1; the test suite also passes on pi 1.8.0.
+no build step. Developed and tested against pi 1.10.0. The isolated integration
+suite also checks model switching in an existing child without losing its role,
+context, research instructions or tool restrictions.
 
 For development, clone the repository, run `npm install`, and register the
 checkout with `pi install .`.
@@ -300,5 +302,10 @@ bin/
 ```
 
 The development lock also overrides `cross-spawn` to 7.1.2 to fix [Windows batch argument injection](https://github.com/advisories/GHSA-ghv9-86vm-4v8m). Version 8 removes the default callable/`.sync` API required by the pinned host, so this selects the newest compatible 7.x fix; remove the override when the host pins a fixed version. It does not update an installed Pi host. Windows runtime behavior is not validated by Linux tests.
+
+The Pi CLI is prebundled and retains private dependency copies, including an
+inherited semver comparator-trim path. External npm overrides and the tests below
+do not rewrite or establish the safety of those embedded copies. A clean npm
+audit of the resolved lockfile is not a security audit of the bundled CLI.
 
 Minimatch 11.0.12 retains the [shared-cache isolation](https://github.com/advisories/GHSA-3924-r96c-gp9w) fix and corrects normalized inherited-option cache keys. The development lock also overrides `semver` to 7.8.6 for [range-parser denial of service](https://github.com/advisories/GHSA-rfgr-cjwv-66j6); remove the override once the host selects a fixed version. Tests cover cache isolation, avoidance of the backtracking comparator expression, Unicode comparator boundaries and long prefixes. This does not update an independently installed Pi host.

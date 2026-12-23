@@ -161,6 +161,34 @@ try {
 	assert.equal(record("s1").assignments.length, 2);
 	step("follow-up continues with the earlier context");
 
+	// Pi 1.10 rebuilds the system prompt on model switches. Reuse the cached
+	// child, rather than only checking a fresh launch with the target model.
+	const childPid = async () => {
+		const listed = await pi.promptAndSettle("CALL subagent_list {}");
+		const result = listed.filter((e) => e.type === "tool_execution_end" && e.toolName === "subagent_list").pop();
+		const pid = result?.result?.details?.subagents.find((agent: any) => agent.id === "s1")?.pid;
+		assert.ok(Number.isInteger(pid) && pid > 0, "cached child has a live process");
+		return pid;
+	};
+	const cachedPid = await childPid();
+	for (const model of ["fake-small", "fake-model"]) {
+		const from = h.provider.requests.length;
+		events = await pi.promptAndSettle(`CALL subagent_run ${JSON.stringify({ id: "s1", task: "Follow-up: verify model switch", model: `fake/${model}` })}`);
+		assert.match(lastToolText(events, "subagent_run"), /REPORT: beta \(remembers alpha: true\)/);
+		const switched = h.provider.requests.slice(from).filter((r) => r.system.includes("You are subagent s1"));
+		assert.equal(switched.length, 1, "one request from the switched child");
+		assert.equal(switched[0]!.body.model, model);
+		assert.ok(switched[0]!.system.includes(`You are powered by the model ${model} (provider: fake)`), "prompt names the current model");
+		const previous = model === "fake-small" ? "fake-model" : "fake-small";
+		assert.ok(!switched[0]!.system.includes(`You are powered by the model ${previous} (provider: fake)`), "prompt does not retain the previous model");
+		assert.match(switched[0]!.system, /Investigate; do not change things/, "research instructions survive prompt rebuild");
+		assert.ok(!switched[0]!.toolNames.some((name) => name.startsWith("subagent_")), "child tools remain withdrawn");
+		assert.equal(record("s1").model, `fake/${model}`);
+		assert.equal(await childPid(), cachedPid, "model switching reuses the cached process");
+		assert.equal(record("s1").sessionFile, s1.sessionFile, "model switching preserves the durable session");
+	}
+	step("cached child switches models both ways without losing its role, context or tool restrictions");
+
 	// ---- tool use inside the subagent -----------------------------------
 	events = await pi.promptAndSettle('CALL subagent_run {"task":"Please use a tool then report","title":"tooling"}');
 	out = lastToolText(events, "subagent_run");
