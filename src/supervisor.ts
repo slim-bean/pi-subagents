@@ -610,7 +610,7 @@ export class Supervisor extends EventEmitter {
 				?.request("steer", {
 					message:
 						`Budget notice: this assignment has used most of its ${soft} budget. ` +
-						"Stop investigating now and write your final report with what you have, " +
+						"Wrap up now: finish or back out the step in progress, then write your final report with what you have, " +
 						"including what you could not verify and what remains to be done.",
 				})
 				.catch(() => {});

@@ -40,7 +40,6 @@ const ROWS: Row[] = [
 	{ kind: "number", label: "Keep an idle process for", path: ["idleMinutes"], min: 0, unit: "minutes" },
 	{ kind: "number", label: "Report size cap", path: ["reportMaxChars"], min: 1000, integer: true, unit: "characters" },
 	{ kind: "choice", label: "Background completions reach the agent", path: ["notify"], choices: ["interrupt", "next", "off"] },
-	{ kind: "toggle", label: "Subagent file tools", path: ["readOnly"], on: "research-only (own directory and temp)", off: "unrestricted" },
 	{ kind: "list", label: "Hand API keys to subagents for", path: ["forwardAuth"] },
 ];
 

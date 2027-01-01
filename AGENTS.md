@@ -1,7 +1,7 @@
 # AGENTS.md
 
-pi-subagents: persistent research subagents for pi. Read `README.md` first; it
-is the behavior contract. Entry: `src/index.ts`.
+pi-subagents: persistent subagents for pi that take delegated work of any kind.
+Read `README.md` first; it is the behavior contract. Entry: `src/index.ts`.
 
 ## Verify changes
 
@@ -30,9 +30,17 @@ npm run test:fleet -- ~/projects/discussions/general   # after changing startup,
 - **Watch is a read-only TUI overlay.** It consumes supervisor snapshots, never
   opens the subagent session for writing or switches/stops either runtime.
 - **Role comes from the session**, via the identity entry (`role.ts`), not from
-  process flags. Subagent sessions get the research instructions and never the
+  process flags. Subagent sessions get the standing instructions and never the
   `subagent_*` tools, in a child process and when a person enters them.
-- **The research instructions must not vary between runs** of a subagent
+- **A subagent has the requester's tools, and the model-facing text says so.**
+  Do not add a setting, guard or mode that changes what a subagent can do
+  without the calling model seeing it. The `readOnly` write guard was removed in
+  0.5.0 for that reason: callers could not see it, and every refusal on record
+  was for a change the assignment had asked for. If a restricted mode is ever
+  needed, make it a parameter of `subagent_run` that the caller sets. Scope
+  comes from the brief and the standing instructions (`prompt.ts`); do not
+  describe subagents as sandboxed or read-only.
+- **The standing instructions must not vary between runs** of a subagent
   (`prompt.ts`): per-assignment data goes in the assignment message, or the
   provider prompt cache is lost on every run.
 - **Children are not detached** (`rpc.ts`). They stay in the terminal's session
@@ -65,12 +73,12 @@ npm run test:fleet -- ~/projects/discussions/general   # after changing startup,
   the test key appears in the process list, registry, sessions or tool results.
 - **Do not edit the user's `auth.json` unless they ask.** Back it up first, keep
   mode 0600, and never print its values.
-- The file-tool guard (`guard.ts`) is a safety net, not a security boundary.
-  Do not describe subagents as sandboxed or read-only.
-
 - **`enabled: false` only withdraws the requester role's tools and refuses new
-  assignments.** Subagent sessions keep their role, guard and instructions, and
+  assignments.** Subagent sessions keep their role and instructions, and
   nothing running is stopped.
+- **Retired settings stay loadable.** A key removed from `Settings` goes into
+  `RETIRED_KEYS` (`config.ts`) so existing files and host defaults load without
+  a warning.
 - **Settings precedence is defaults, `PI_SUBAGENTS_SETTINGS`, global file,
   project file** (`config.ts`). The variable is a host's defaults, never an
   override, and is never written.

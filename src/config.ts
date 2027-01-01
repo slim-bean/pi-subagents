@@ -13,6 +13,13 @@ export const CONFIG_FILE = "subagents.json";
 export const ENV_SETTINGS = "PI_SUBAGENTS_SETTINGS";
 export const THINKING_LEVELS = ["off", "minimal", "low", "medium", "high", "xhigh", "max"] as const;
 const NOTIFY_MODES = ["interrupt", "next", "off"] as const;
+/**
+ * Settings that no longer exist. They are accepted and ignored, so a file
+ * written for an older version loads without a warning. `readOnly` (removed
+ * in 0.5.0) limited a subagent's write/edit tools; subagents now always have
+ * the requester's tools.
+ */
+const RETIRED_KEYS = new Set(["readOnly"]);
 
 export interface LoadedSettings {
 	settings: Settings;
@@ -64,9 +71,8 @@ export function applySettings(raw: unknown, base: Settings, source: string, prob
 				next.startTimeoutSeconds = number(key, value, 5) ?? next.startTimeoutSeconds;
 				break;
 			case "enabled":
-			case "readOnly":
-				if (typeof value === "boolean") next[key] = value;
-				else problems.push(`${source}: "${key}" must be true or false`);
+				if (typeof value === "boolean") next.enabled = value;
+				else problems.push(`${source}: "enabled" must be true or false`);
 				break;
 			case "forwardAuth":
 				if (Array.isArray(value) && value.every((item) => typeof item === "string" && /^[A-Za-z0-9._-]+$/.test(item))) {
@@ -85,7 +91,7 @@ export function applySettings(raw: unknown, base: Settings, source: string, prob
 				}
 				break;
 			default:
-				problems.push(`${source}: unknown key "${key}"`);
+				if (!RETIRED_KEYS.has(key)) problems.push(`${source}: unknown key "${key}"`);
 		}
 	}
 	return next;

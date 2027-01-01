@@ -1,5 +1,5 @@
 /**
- * pi-subagents: persistent research subagents.
+ * pi-subagents: persistent subagents that take delegated work.
  *
  * The same extension loads in every pi process and takes one of two roles,
  * decided by the session it is attached to:
@@ -7,8 +7,10 @@
  *   requester  an ordinary session. Gets the subagent_* tools, the widget and
  *              completion notices, and drives child processes via the Supervisor.
  *   subagent   a session seeded with an identity entry, whether it runs in a
- *              child process or a person has entered it. Gets the research
+ *              child process or a person has entered it. Gets the standing
  *              instructions and no subagent tools, so subagents cannot nest.
+ *              Otherwise it has the requester's tools: nothing here limits
+ *              what a subagent can change.
  *
  * Nothing is started from the factory. The Supervisor lives per process (see
  * global.ts) and outlives this instance across /reload and session switches.
@@ -19,9 +21,8 @@ import { DISABLED, registerCommands } from "./commands.ts";
 import { loadSettings } from "./config.ts";
 import { formatCost, formatDuration, outcomeLabel, snapshotLine } from "./format.ts";
 import { currentSupervisor, getSupervisor } from "./global.ts";
-import { refusal } from "./guard.ts";
 import { ENV_SUBAGENT_ID, makeLauncher } from "./launch.ts";
-import { researchInstructions } from "./prompt.ts";
+import { standingInstructions } from "./prompt.ts";
 import { findIdentity } from "./role.ts";
 import { seedSession } from "./seed.ts";
 import { Store } from "./store.ts";
@@ -44,7 +45,6 @@ export default function piSubagents(pi: ExtensionAPI) {
 	let ticker: NodeJS.Timeout | undefined;
 	let foregroundLock: SubagentRef | undefined;
 	let maintenanceOff = false;
-	let readOnly = true;
 
 	const newStore = () => new Store(join(getAgentDir(), "subagents"));
 	const supervisor = (): Supervisor =>
@@ -203,7 +203,6 @@ export default function piSubagents(pi: ExtensionAPI) {
 	};
 
 	const startSubagent = (context: ExtensionContext, who: Identity) => {
-		readOnly = settings(context).readOnly;
 		// Subagents cannot nest: withdraw the tools from this session. The tool_call hook below backs this up.
 		pi.setActiveTools(pi.getActiveTools().filter((name) => !isOwnTool(name)));
 		if (context.hasUI) context.ui.setStatus(STATUS, `subagent ${who.id}`);
@@ -226,8 +225,8 @@ export default function piSubagents(pi: ExtensionAPI) {
 
 	/**
 	 * Subagent sessions must not trigger idle maintenance (knowledge review,
-	 * summaries, rotation): it would spend unattended and act on research
-	 * transcripts. `configure` is local to this runtime; the workspace-wide
+	 * summaries, rotation): it would spend unattended and act on a subagent's
+	 * working transcript. `configure` is local to this runtime; the workspace-wide
 	 * `suspend` would also pause the person's own sessions.
 	 */
 	const disableMaintenance = async () => {
@@ -270,7 +269,7 @@ export default function piSubagents(pi: ExtensionAPI) {
 		}
 		// Every session_start handler has run by now, whatever the extension load order.
 		await disableMaintenance();
-		event.systemPromptOptions.sections.subagent = researchInstructions(identity);
+		event.systemPromptOptions.sections.subagent = standingInstructions(identity);
 	});
 
 	pi.on("tool_call", (event, context) => {
@@ -279,9 +278,6 @@ export default function piSubagents(pi: ExtensionAPI) {
 			return;
 		}
 		if (isOwnTool(event.toolName)) return { block: true, reason: "Subagents cannot start or control other subagents." };
-		if (!readOnly) return;
-		const reason = refusal(event.toolName, event.input, context.cwd, identity);
-		if (reason) return { block: true, reason };
 	});
 
 	pi.on("session_shutdown", async (event) => {

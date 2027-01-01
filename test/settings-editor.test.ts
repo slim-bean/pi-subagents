@@ -42,35 +42,36 @@ const json = (file: string) => JSON.parse(readFileSync(file, "utf8"));
 test("each pick saves at once; other keys in the file are kept", async () => {
 	const d = dirs();
 	try {
-		writeFileSync(d.globalFile, JSON.stringify({ forwardAuth: ["openai"], limits: { maxMinutes: 30 }, futureKey: 1 }));
+		// `readOnly` is a retired setting: the editor offers no row for it and leaves it in the file untouched.
+		writeFileSync(d.globalFile, JSON.stringify({ forwardAuth: ["openai"], limits: { maxMinutes: 30 }, futureKey: 1, readOnly: true }));
 		const ui = scripted([
 			"Default model", "anthropic/claude-haiku-5-5",
 			"Thinking level", "low",
 			"Turn limit", "40",
 			"Cost limit", "$2.5",
-			"Subagent file tools",
 			"Background completions", "next",
 			"Hand API keys", "openai, anthropic-apikey",
 			"Done",
 		]);
 		const changed = await editSettings(ui, { agentDir: d.agentDir, models: ["anthropic/claude-haiku-5-5", "openai/gpt"] });
-		assert.deepEqual([...changed].sort(), ["forwardAuth", "limits", "model", "notify", "readOnly", "thinking"]);
+		assert.deepEqual([...changed].sort(), ["forwardAuth", "limits", "model", "notify", "thinking"]);
 		assert.deepEqual(json(d.globalFile), {
 			forwardAuth: ["openai", "anthropic-apikey"],
 			limits: { maxMinutes: 30, maxTurns: 40, maxCostUsd: 2.5 },
 			futureKey: 1,
+			readOnly: true,
 			model: "anthropic/claude-haiku-5-5",
 			thinking: "low",
-			readOnly: false,
 			notify: "next",
 		});
 		assert.deepEqual(ui.notes, []);
+		assert.ok(!ui.menus[0]!.some((option) => /file tools|readOnly|research/i.test(option)), "no row changes what a subagent can do");
 		// The menu shows current values, and the next menu reflects a change.
 		assert.ok(ui.menus[0]!.includes("Default model: the requesting session's model"));
 		assert.ok(ui.menus[0]!.includes("Time limit per assignment: 30 minutes"));
 		assert.ok(ui.menus[2]!.includes("Default model: anthropic/claude-haiku-5-5"));
 		assert.ok(!ui.menus[0]!.some((option) => option.startsWith("Saving to")), "no target switch without a trusted project");
-		assert.equal(loadSettings(d.agentDir, undefined).problems.filter((p) => !p.includes("futureKey")).length, 0);
+		assert.deepEqual(loadSettings(d.agentDir, undefined).problems.filter((p) => !p.includes("futureKey")), [], "the retired key raises no problem");
 	} finally {
 		rmSync(d.root, { recursive: true, force: true });
 	}
@@ -123,7 +124,7 @@ test("a settings file that is not valid JSON is never overwritten", async () => 
 	const d = dirs();
 	try {
 		writeFileSync(d.globalFile, "{ broken");
-		const ui = scripted(["Subagent file tools", "Done"]);
+		const ui = scripted(["Subagents:", "Done"]);
 		assert.equal((await editSettings(ui, { agentDir: d.agentDir, models: [] })).size, 0);
 		assert.match(ui.notes[0]!, /Not saved: .*Fix or remove the file first/);
 		assert.equal(readFileSync(d.globalFile, "utf8"), "{ broken");

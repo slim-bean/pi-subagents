@@ -199,7 +199,7 @@ export function registerCommands(pi: ExtensionAPI, host: CommandHost): void {
 	}
 
 	pi.registerCommand("subagents", {
-		description: "List, watch, and control research subagents (watch, enter, return, logs, send, stop)",
+		description: "List, watch, and control subagents (watch, enter, return, logs, send, stop)",
 		getArgumentCompletions: (prefix: string): AutocompleteItem[] | null => {
 			const parts = prefix.trimStart().split(/\s+/);
 			if (parts.length <= 1) {
@@ -328,7 +328,6 @@ export function registerCommands(pi: ExtensionAPI, host: CommandHost): void {
 						`report cap: ${settings.reportMaxChars} chars`,
 						`notify: ${settings.notify}`,
 						`keys handed to subagents: ${settings.forwardAuth.join(", ") || "none"} (helper: ${KEY_HELPER})`,
-						`subagent file tools: ${settings.readOnly ? "research-only (own directory and temp)" : "unrestricted"}`,
 						...host.problems().map((problem) => `problem: ${problem}`),
 					];
 					ctx.ui.notify(lines.join("\n"), host.problems().length > 0 ? "warning" : "info");

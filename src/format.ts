@@ -21,7 +21,7 @@ export function oneLine(text: string, max: number): string {
 
 /** Derive a short label from a task when the caller gave no title. */
 export function titleFromTask(task: string): string {
-	return oneLine(task.split("\n").find((line) => line.trim()) ?? "research", 48);
+	return oneLine(task.split("\n").find((line) => line.trim()) ?? "task", 48);
 }
 
 function shortPath(path: string): string {

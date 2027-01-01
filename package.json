@@ -1,13 +1,13 @@
 {
   "name": "pi-subagents",
-  "version": "0.4.3",
+  "version": "0.5.0",
   "license": "MIT",
-  "description": "Persistent research subagents for pi: delegate investigations to child pi sessions that you can re-engage, inspect, and enter.",
+  "description": "Persistent subagents for pi: delegate self-contained work to child pi sessions that you can re-engage, inspect, and enter.",
   "type": "module",
   "keywords": [
     "pi-package",
     "subagents",
-    "research"
+    "delegation"
   ],
   "files": [
     "src",

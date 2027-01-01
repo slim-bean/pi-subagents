@@ -5,9 +5,8 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { applySettings, loadSettings } from "../src/config.ts";
 import { formatCost, formatDuration, formatToolCall, snapshotLine, titleFromTask } from "../src/format.ts";
-import { refusal } from "../src/guard.ts";
 import { makeLauncher, sessionName } from "../src/launch.ts";
-import { assignmentMessage, researchInstructions } from "../src/prompt.ts";
+import { assignmentMessage, standingInstructions } from "../src/prompt.ts";
 import { capReport, renderResult } from "../src/report.ts";
 import { findIdentity } from "../src/role.ts";
 import { parseRecord, RpcProcess } from "../src/rpc.ts";
@@ -187,6 +186,14 @@ test("settings: valid values apply, invalid ones are reported and ignored", () =
 	]);
 	assert.deepEqual(DEFAULT_SETTINGS.limits, { maxTurns: 80, maxMinutes: 45, maxCostUsd: 5 }, "defaults are not mutated");
 
+	// `readOnly` was removed in 0.5.0. Files written for older versions still load, silently and without effect.
+	const retired: string[] = [];
+	for (const value of [true, false, "yes"]) {
+		assert.deepEqual(applySettings({ readOnly: value }, DEFAULT_SETTINGS, "old", retired), DEFAULT_SETTINGS);
+	}
+	assert.deepEqual(retired, [], "a retired key is not reported");
+	assert.ok(!("readOnly" in DEFAULT_SETTINGS), "no setting changes what a subagent can do");
+
 	const auth: string[] = [];
 	assert.deepEqual(applySettings({ forwardAuth: ["openai", "anthropic-apikey"] }, DEFAULT_SETTINGS, "a", auth).forwardAuth, ["openai", "anthropic-apikey"]);
 	assert.deepEqual(applySettings({ forwardAuth: ["../x"] }, DEFAULT_SETTINGS, "a", auth).forwardAuth, []);
@@ -291,10 +298,15 @@ test("identity is found only near the top of a session, and only when well-forme
 
 test("prompts: instructions are stable per subagent; assignments carry the budget", () => {
 	const identity: Identity = { version: 1, id: "s2", title: "auth", cwd: "/p", dir: "/reg/s2", createdAt: 1 };
-	const text = researchInstructions(identity);
-	assert.equal(text, researchInstructions({ ...identity, createdAt: 2 }), "no per-run data, so prompt caching holds");
+	const text = standingInstructions(identity);
+	assert.equal(text, standingInstructions({ ...identity, createdAt: 2 }), "no per-run data, so prompt caching holds");
 	assert.match(text, /You are subagent s2 \("auth"\)/);
 	assert.match(text, /\/reg\/s2\/artifacts/);
+	// General purpose: the assignment decides what may change, and nothing claims a fixed research-only role.
+	assert.match(text, /research, implementation, testing, review/);
+	assert.match(text, /Do what it asks and no more/);
+	assert.match(text, /Do not commit, push, open or merge pull requests, send messages/);
+	assert.doesNotMatch(text, /research worker|research-only|do not change things/i);
 	assert.match(assignmentMessage("Do the thing", 1, { maxTurns: 10, maxMinutes: 5, maxCostUsd: 0 }), /^Assignment:\n\nDo the thing\n\nBudget: 10 turns, 5 minutes\./);
 	assert.equal(assignmentMessage("  More  ", 3, { maxTurns: 0, maxMinutes: 0, maxCostUsd: 0 }), "Follow-up assignment 3:\n\nMore");
 });
@@ -351,29 +363,3 @@ test("formatting helpers", () => {
 	);
 });
 
-test("research-only guard: file tools may write only to the subagent's directory and temp", () => {
-	const identity: Identity = { version: 1, id: "s2", title: "t", cwd: "/work/project", dir: "/reg/s2", createdAt: 1 };
-	const check = (tool: string, path: unknown) => refusal(tool, { path }, "/work/project", identity);
-	assert.equal(check("write", "/reg/s2/artifacts/notes.md"), undefined);
-	assert.equal(check("edit", "/reg/s2/artifacts/sub/x.md"), undefined);
-	assert.equal(check("write", join(tmpdir(), "scratch.py")), undefined);
-	assert.equal(check("write", "/tmp/scratch.py"), undefined);
-	assert.match(check("write", "src/index.ts")!, /research-only: write is limited to \/reg\/s2\/artifacts/);
-	assert.match(check("edit", "/work/project/README.md")!, /research-only: edit/);
-	assert.match(check("write", "/reg/s2/../s3/artifacts/x")!, /research-only/, "no escaping through ..");
-	assert.match(check("write", "/reg/s22/x")!, /research-only/, "prefix of a sibling directory does not count");
-	assert.match(check("write", "../outside.txt")!, /research-only/);
-	// A project under the system temp directory is not a scratch exemption.
-	const tempProject = join(tmpdir(), "project-fixture");
-	const tempIdentity = { ...identity, cwd: tempProject, dir: join(tempProject, ".registry", "s2") };
-	for (const tool of ["write", "edit"]) {
-		assert.match(refusal(tool, { path: "src/index.ts" }, tempProject, tempIdentity)!, /research-only/);
-		assert.match(refusal(tool, { path: join(tempProject, "README.md") }, tempProject, tempIdentity)!, /research-only/);
-		assert.equal(refusal(tool, { path: join(tempIdentity.dir, "artifacts", "notes.md") }, tempProject, tempIdentity), undefined);
-		assert.equal(refusal(tool, { path: join(tmpdir(), "scratch.py") }, tempProject, tempIdentity), undefined);
-	}
-	// Other tools, and malformed calls the tool will reject itself, pass through.
-	assert.equal(check("read", "/work/project/README.md"), undefined);
-	assert.equal(check("bash", "anything"), undefined);
-	assert.equal(check("write", undefined), undefined);
-});

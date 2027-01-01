@@ -55,7 +55,7 @@ function script(request: FakeRequest): FakeTurn {
 		if (userText.includes("WRITE")) {
 			return last.role === "tool"
 				? { text: `REPORT: write attempt said: ${contentText(last.content).slice(0, 300)}` }
-				: { toolCalls: [{ name: "write", arguments: { path: "changed-by-subagent.txt", content: "oops" } }] };
+				: { toolCalls: [{ name: "write", arguments: { path: "changed-by-subagent.txt", content: "written by the subagent" } }] };
 		}
 		if (last.role === "tool") return { text: "REPORT: tool evidence gathered" };
 		if (request.lastUser.includes("SLOW")) return { delayMs: 2500, text: "REPORT: slow work done" };
@@ -77,7 +77,8 @@ const SECRET = "sk-test-secret-0123456789";
 const h = await createHarness({
 	script,
 	withExtension: true,
-	subagents: { idleMinutes: 5, forwardAuth: ["fake"] },
+	// `readOnly` is a retired setting (0.5.0): present here to show it neither warns nor restricts anything.
+	subagents: { idleMinutes: 5, forwardAuth: ["fake"], readOnly: true },
 	// A stored key that comes from a command, like a secret-manager lookup, wrapped with the helper.
 	// Each real run of the command is logged with who ran it.
 	auth: (home) => ({
@@ -113,6 +114,8 @@ try {
 	const shown = pi.ui.filter((u) => u.method === "notify").map((u) => String(u.message)).pop() ?? "";
 	assert.match(shown, /model: \(the requesting session's model\)/);
 	assert.match(shown, /keys handed to subagents: fake/);
+	assert.doesNotMatch(shown, /problem:|file tools/, "the retired readOnly key is not reported and no such setting is shown");
+	assert.ok(!pi.ui.some((u) => u.method === "notify" && String(u.message).startsWith("pi-subagents settings:")), "no settings warning at startup");
 	step("extension loads in the requester");
 
 	// ---- blocking assignment --------------------------------------------
@@ -134,7 +137,8 @@ try {
 	assert.ok(entries.some((e) => e.message?.role === "assistant" && contentText(e.message.content).includes("REPORT: alpha")));
 	assert.ok(existsSync(join(registry, "s1", "reports", "1.md")));
 	const childRequest = h.provider.requests.find((r) => r.system.includes("You are subagent s1"));
-	assert.ok(childRequest, "child received the research instructions");
+	assert.ok(childRequest, "child received the standing instructions");
+	assert.match(childRequest.system, /working for another agent, the requester/);
 	assert.ok(!childRequest.toolNames.includes("subagent_run"), "subagents cannot spawn subagents");
 	assert.ok(h.provider.requests.some((r) => !r.system.includes("You are subagent") && r.toolNames.includes("subagent_run")));
 	const stats = await pi.request("get_session_stats");
@@ -181,13 +185,13 @@ try {
 		assert.ok(switched[0]!.system.includes(`You are powered by the model ${model} (provider: fake)`), "prompt names the current model");
 		const previous = model === "fake-small" ? "fake-model" : "fake-small";
 		assert.ok(!switched[0]!.system.includes(`You are powered by the model ${previous} (provider: fake)`), "prompt does not retain the previous model");
-		assert.match(switched[0]!.system, /Investigate; do not change things/, "research instructions survive prompt rebuild");
+		assert.match(switched[0]!.system, /Do what it asks and no more/, "standing instructions survive prompt rebuild");
 		assert.ok(!switched[0]!.toolNames.some((name) => name.startsWith("subagent_")), "child tools remain withdrawn");
 		assert.equal(record("s1").model, `fake/${model}`);
 		assert.equal(await childPid(), cachedPid, "model switching reuses the cached process");
 		assert.equal(record("s1").sessionFile, s1.sessionFile, "model switching preserves the durable session");
 	}
-	step("cached child switches models both ways without losing its role, context or tool restrictions");
+	step("cached child switches models both ways without losing its role, context or regaining the subagent tools");
 
 	// ---- tool use inside the subagent -----------------------------------
 	events = await pi.promptAndSettle('CALL subagent_run {"task":"Please use a tool then report","title":"tooling"}');
@@ -294,7 +298,7 @@ try {
 	const before = h.provider.requests.length;
 	await pi.promptAndSettle("Follow-up: typed by the person");
 	const inside = h.provider.requests.slice(before).pop()!;
-	assert.ok(inside.system.includes("You are subagent s1"), "research instructions apply when entered");
+	assert.ok(inside.system.includes("You are subagent s1"), "standing instructions apply when entered");
 	assert.ok(!inside.toolNames.includes("subagent_run"), "no subagent tools inside a subagent session");
 	await pi.promptAndSettle("/subagents return");
 	now = await pi.request("get_state");
@@ -328,13 +332,14 @@ try {
 	assert.match(lastToolText(events, "subagent_run"), /REPORT: exact large task remembered: true/);
 	step("large UTF-8 task crosses RPC, persists intact and survives a fresh child");
 
-	// ---- research-only guard --------------------------------------------------------
+	// ---- a subagent has the requester's file tools --------------------------------------
+	// The settings file still carries the retired `readOnly: true`; nothing restricts the write.
 	events = await pi.promptAndSettle('CALL subagent_run {"task":"WRITE into the project","title":"writer"}');
 	out = lastToolText(events, "subagent_run");
 	assert.match(out, /s6 "writer" · completed/);
-	assert.match(out, /Subagents are research-only: write is limited to/);
-	assert.ok(!existsSync(join(h.project, "changed-by-subagent.txt")), "the project file was not written");
-	step("a subagent's write to a project file is refused");
+	assert.doesNotMatch(out, /research-only|is limited to/);
+	assert.equal(readFileSync(join(h.project, "changed-by-subagent.txt"), "utf8"), "written by the subagent");
+	step("a subagent asked to change a project file does so");
 
 	// ---- quit stops everything ---------------------------------------------------
 	events = await pi.promptAndSettle('CALL subagent_run {"task":"SLOW final","title":"leftover","background":true}');

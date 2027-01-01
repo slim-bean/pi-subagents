@@ -54,7 +54,7 @@ const ListShape = Type.Object({ subagents: Type.Array(ResultShape) });
 const RunParams = Type.Object({
 	task: Type.String({
 		description:
-			"Self-contained assignment. The subagent sees none of this conversation: state the question, where to look, what is already known, and what the report must contain.",
+			"The whole brief; the subagent knows nothing else. State the goal and why, what is already known or ruled out, where to work (paths, branch, worktree), what it may change or that it must change nothing, how to check its work, and what to report.",
 	}),
 	id: Type.Optional(
 		Type.String({ description: 'Existing subagent to re-engage, e.g. "s3". It keeps its earlier context. Omit to create a new subagent.' }),
@@ -254,15 +254,17 @@ export function registerTools(pi: ExtensionAPI, host: ToolHost): void {
 		name: "subagent_run",
 		label: "Subagent",
 		description:
-			"Delegate an investigation to a subagent: a separate pi session with its own context window and the same tools (files, shell, MCP, memory, browser). " +
-			"It does the bulky reading and returns a short report with evidence; its intermediate work never enters your context. " +
-			"Subagents persist: pass `id` to give an existing one a follow-up and it continues with everything it already learned. " +
+			"Delegate a self-contained task to a subagent: a separate pi session with its own context window and the same tools, credentials and working directory as you. " +
+			"It can do what you can: investigate, write and edit code, run commands and tests, review. " +
+			"It sees none of this conversation, cannot ask questions, and returns only its final report; its intermediate work never enters your context. " +
+			"Subagents persist: pass `id` to give an existing one a follow-up and it continues with everything it already knows. " +
 			"Waits for the report unless `background` is true. Several calls in one turn run in parallel.",
-		promptSnippet: "Delegate reading-heavy research to persistent subagents that report back",
+		promptSnippet: "Delegate self-contained work (research, implementation, testing, review) to persistent subagents that report back",
 		promptGuidelines: [
-			"Use subagent_run for open-ended or reading-heavy research (large codebases, long threads, many documents) when you need conclusions rather than the raw material. For a known set of mechanical calls, use codemode or direct tools.",
-			"A subagent report is a claim to verify, not ground truth. Check findings you rely on against the evidence it cites; its session file is a normal pi session you can read.",
-			"For a follow-up on the same topic, re-engage the existing subagent by id instead of starting a new one.",
+			"Use subagent_run for work you can specify up front and don't need to watch: broad reading or searching when you want the conclusion, a bounded implementation or fix, a long test or debug loop with noisy output, an independent review.",
+			"Subagents running in parallel share your working directory and cannot coordinate. Give each its own files or git worktree, and integrate the results yourself.",
+			"Treat a subagent's work as your own: you are accountable for its output. Its session file is a normal pi session you can read.",
+			"For more work on the same topic, re-engage the existing subagent by id instead of starting a new one.",
 		],
 		parameters: RunParams,
 		outputSchema: ResultShape,
@@ -361,7 +363,7 @@ export function registerTools(pi: ExtensionAPI, host: ToolHost): void {
 		name: "subagent_steer",
 		label: "Steer subagent",
 		description:
-			"Redirect a running subagent without restarting it: narrow the question, add a lead, or tell it to stop and report. " +
+			"Redirect a running subagent without restarting it: narrow or change the task, add information, or tell it to stop and report. " +
 			"The message arrives after its current tool calls. For an idle subagent, use subagent_run with its id instead.",
 		parameters: SteerParams,
 		renderCall: (args, theme) =>
@@ -479,7 +481,7 @@ export function registerTools(pi: ExtensionAPI, host: ToolHost): void {
 		name: "subagent_stop",
 		label: "Stop subagent",
 		description:
-			"Abort a subagent's current assignment. Its session and everything it learned are kept, so it can be re-engaged later. Returns whatever it had reported so far.",
+			"Abort a subagent's current assignment. Nothing it changed is rolled back. Its session and everything it learned are kept, so it can be re-engaged later. Returns whatever it had reported so far.",
 		parameters: StopParams,
 		outputSchema: ResultShape,
 		renderCall: (args, theme) => new Text(`${theme.fg("toolTitle", theme.bold("subagent_stop "))}${theme.fg("accent", args.id ?? "")}`, 0, 0),

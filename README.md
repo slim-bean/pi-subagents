@@ -1,9 +1,10 @@
 # pi-subagents
 
-Persistent research subagents for [pi](https://pi.dev). The main agent hands an
-investigation to a subagent, usually on a cheaper model. The subagent does the
-bulky reading in its own context window and returns a short report with
-evidence. Only the report enters the main context.
+Persistent subagents for [pi](https://pi.dev). The main agent hands a
+self-contained piece of work to a subagent: research, an implementation or fix,
+a long test or debug loop, a review. The subagent does the work in its own
+context window, often on a cheaper model, and returns a short report. Only the
+report enters the main context.
 
 A subagent is a normal pi session:
 
@@ -13,12 +14,15 @@ A subagent is a normal pi session:
   everything it already learned.
 - **Enterable.** `/subagents enter s3` switches your terminal into its session,
   where `/tree`, scrolling and chatting work as usual.
-- **Fully equipped.** It loads your normal pi configuration, so MCP servers,
-  memory, session search and browser tools work as they do for you.
+- **Fully equipped.** It loads your normal pi configuration and has the same
+  tools, credentials and working directory as the agent that started it: files,
+  shell, MCP servers, memory, session search and browser.
 
-Scope: research and reconnaissance. Subagents are told not to change things,
-and their `write`/`edit` tools are limited to their own directory and the temp
-directory. This is not a sandbox; see [Limits of the design](#limits-of-the-design).
+There is one kind of subagent and no setting that changes what it can do. What
+a subagent may change is decided by each assignment: the agent that delegates
+says so in its brief, and the subagent is told to do what the assignment asks
+and no more. That is an instruction, not a sandbox; see
+[Limits of the design](#limits-of-the-design).
 
 ## Install
 
@@ -26,7 +30,7 @@ directory. This is not a sandbox; see [Limits of the design](#limits-of-the-desi
 pi install git:github.com/slim-bean/pi-subagents
 ```
 
-To pin this release, use `git:github.com/slim-bean/pi-subagents@v0.4.2`. Pinned
+To pin this release, use `git:github.com/slim-bean/pi-subagents@v0.5.0`. Pinned
 refs do not move; select a new tag explicitly to upgrade. Run `/reload` in
 already-running sessions. To try it for one run without installing:
 
@@ -42,7 +46,7 @@ Git install, rather than loading both copies.
 Requires Node 22.19+ and macOS or Linux. There are no runtime dependencies and
 no build step. Developed and tested against pi 1.10.0. The isolated integration
 suite also checks model switching in an existing child without losing its role,
-context, research instructions or tool restrictions.
+context or standing instructions, and without regaining the subagent tools.
 
 For development, clone the repository, run `npm install`, and register the
 checkout with `pi install .`.
@@ -53,6 +57,16 @@ Ask the agent to delegate, or let it decide:
 
 > Use subagents to find out how auth works in the gateway and in the API
 > server, then compare the two.
+
+> Have a subagent add the retry metric in the `retry-metric` worktree and run
+> the tests, then review its diff.
+
+The agent writes the brief. A subagent sees none of the conversation, so the
+brief has to carry the goal, what is already known, where to work, what may be
+changed (or that nothing may be), how to check the work, and what to report.
+Subagents that run in parallel share the working directory and cannot
+coordinate, so the agent is told to give each its own files or git worktree and
+to integrate the results itself. It stays accountable for what a subagent did.
 
 | Tool | Purpose |
 |---|---|
@@ -120,7 +134,6 @@ edit the files by hand:
   "limits": { "maxTurns": 80, "maxMinutes": 45, "maxCostUsd": 5 },
   "reportMaxChars": 20000,
   "notify": "interrupt",
-  "readOnly": true,
   "forwardAuth": []
 }
 ```
@@ -135,6 +148,11 @@ edit the files by hand:
   follow up. `subagent_run` accepts per-call values.
 - `idleMinutes`: how long an idle subagent's process stays warm before it exits.
 - `maxConcurrent`: further assignments queue.
+
+No setting restricts a subagent's tools. `readOnly`, which limited `write` and
+`edit` until 0.4.x, was removed in 0.5.0: the agent that delegates could not
+see it, so it kept asking for changes that were then refused. The key is still
+accepted in existing files and ignored.
 
 ### Host defaults
 
@@ -207,8 +225,8 @@ subagent processes; nothing runs or spends unattended.
 - **Creation.** The session file is seeded before the first run with a
   `parentSession` header, a display name (`subagent s3: <title>`) and an identity
   entry. The role travels with the file: a child process and a person who opens
-  the session both get the research instructions, and neither gets the
-  `subagent_*` tools, so subagents cannot nest.
+  the session both get the subagent's standing instructions, and neither gets
+  the `subagent_*` tools, so subagents cannot nest.
 - **Reports.** The subagent's final message of an assignment is the report. It
   is saved under the subagent's directory and returned inline, capped at
   `reportMaxChars` (start and end kept, with a pointer to the full file).
@@ -250,13 +268,19 @@ like your own session files.
 
 ## Limits of the design
 
-- **Not a sandbox.** A subagent has your pi's authority: shell, MCP and browser
-  tools are unrestricted, and the research-only rule for those is an instruction.
-  Only `write`/`edit` are confined. A project under the temp directory is still
-  protected; the subagent's own notes directory remains writable. Set
-  `"readOnly": false` to lift that.
-- **Reports are claims.** A cheaper model can be wrong. Reports cite evidence so
-  the requester can check; the transcript shows what the subagent actually saw.
+- **Not a sandbox, and not read-only.** A subagent has your pi's authority and
+  every tool the requester has. Its standing instructions tell it to stay inside
+  the assignment and not to commit, push or send messages unless told to; those
+  are instructions, and nothing enforces them. If you need a boundary, run pi
+  itself inside one.
+- **Parallel writers share one working directory.** Nothing isolates them. The
+  requester is told to give each its own files or git worktree; two subagents
+  editing the same files will collide.
+- **Stopping does not roll back.** A stopped or over-budget assignment leaves
+  whatever it had already changed.
+- **Reports are claims.** A cheaper model can be wrong, and a report says what a
+  subagent believes it did. The requester is accountable for the result; the
+  transcript shows what the subagent actually saw and ran.
 - **No nesting, no agent-to-agent chat, no shared-memory writes** by subagents.
 - **A budget stop loses the turn in flight.** Everything before it is in the
   session; a follow-up assignment can ask for a write-up.
@@ -292,8 +316,7 @@ src/
   launch.ts      how the child pi is started
   tools.ts       subagent_* tools          commands.ts   /subagents
   watch.ts       read-only live TUI overlay
-  prompt.ts      research instructions     report.ts     what the requester sees
-  guard.ts       research-only file-tool guard
+  prompt.ts      standing instructions     report.ts     what the requester sees
   auth.ts        collects resolved keys    handoff.ts    one-shot key pipes
 bin/
   pi-subagent-key  key-command wrapper for auth.json

@@ -31,11 +31,13 @@ export function renderResult(result: AssignmentResult, maxChars: number): Capped
 	if (result.error) lines.push(`Error: ${result.error}`);
 	if (result.outcome === "limit") {
 		lines.push(
-			`The subagent ran out of budget (${result.limitHit ?? "limit"}). Its findings so far are in its session; ` +
+			`The subagent ran out of budget (${result.limitHit ?? "limit"}). Its work so far is in its session, and nothing it changed is rolled back; ` +
 				"give it a follow-up assignment to continue or to write up what it has.",
 		);
 	} else if (result.outcome === "stopped") {
-		lines.push("The assignment was stopped before it finished. The subagent keeps what it learned and can be re-engaged.");
+		lines.push(
+			"The assignment was stopped before it finished. Nothing it changed is rolled back; the subagent keeps what it learned and can be re-engaged.",
+		);
 	}
 	lines.push("", capped.text || "(The subagent produced no report text.)");
 	return { text: lines.join("\n"), truncated: capped.truncated };

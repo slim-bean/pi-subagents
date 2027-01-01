@@ -146,8 +146,6 @@ export interface Settings {
 	reportMaxChars: number;
 	notify: NotifyMode;
 	startTimeoutSeconds: number;
-	/** Limit a subagent's write/edit tools to its own directory and the temp directory. */
-	readOnly: boolean;
 	/** Providers whose already-resolved API key is handed to subagent processes at startup. */
 	forwardAuth: string[];
 }
@@ -160,6 +158,5 @@ export const DEFAULT_SETTINGS: Settings = {
 	reportMaxChars: 20000,
 	notify: "interrupt",
 	startTimeoutSeconds: 90,
-	readOnly: true,
 	forwardAuth: [],
 };
